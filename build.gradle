@@ -11,6 +11,7 @@ tasks.register('flatten', Copy) {
     into layout.buildDirectory.dir('flat')
     from(projectDir) { include '*.java'; into 'java' }
     from(projectDir) { include 'access.xml'; into 'res/xml' }
+    from('res') { into 'res' }
 }
 android.sourceSets.main {
     manifest.srcFile 'AndroidManifest.xml'
