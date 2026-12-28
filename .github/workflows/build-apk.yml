@@ -26,7 +26,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Setup Gradle 8.7
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
@@ -36,48 +36,89 @@ jobs:
         shell: bash
         run: |
           set +e
-          gradle assembleDebug --stacktrace --info 2>&1 | tee build.log
+
+          echo "Starting Android build..."
+          gradle assembleDebug --stacktrace --info \
+            2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
+
           RESULT=${PIPESTATUS[0]}
+
           echo "BUILD_RESULT=$RESULT" >> "$GITHUB_ENV"
+
+          echo "Build exit code: $RESULT"
+
           exit 0
 
-      - name: Prepare APK
+      - name: Package APK
         if: env.BUILD_RESULT == '0'
         shell: bash
         run: |
+          set -e
+
           mkdir -p output
 
           APK="build/outputs/apk/debug/app-debug.apk"
 
           if [ ! -f "$APK" ]; then
-            echo "ERROR: APK was not generated."
+            echo "APK file not found!"
             exit 1
           fi
 
           cp "$APK" output/Phone-Control-and-View.apk
 
           cd output
-
           zip -9 Phone-Control-and-View.zip \
             Phone-Control-and-View.apk
 
-      - name: Create Build Logs ZIP
+      - name: Package Build Logs
         if: always()
         shell: bash
         run: |
-          mkdir -p logs
+          set -e
 
-          if [ -f build.log ]; then
-            cp build.log logs/
+          TEMP_LOGS="$RUNNER_TEMP/build-log-package"
+
+          mkdir -p "$TEMP_LOGS"
+
+          if [ -f "$RUNNER_TEMP/gradle-build.log" ]; then
+            cp "$RUNNER_TEMP/gradle-build.log" \
+              "$TEMP_LOGS/gradle-build.log"
+          else
+            echo "Gradle build log was not generated." \
+              > "$TEMP_LOGS/BUILD-LOG-MISSING.txt"
+
+            echo "Check earlier workflow steps for setup failures." \
+              >> "$TEMP_LOGS/BUILD-LOG-MISSING.txt"
           fi
+
+          {
+            echo "Project: Phone-Control-and-View"
+            echo "Build result: ${BUILD_RESULT:-NOT_STARTED}"
+            echo "Workflow: $GITHUB_WORKFLOW"
+            echo "Run ID: $GITHUB_RUN_ID"
+            echo "Commit: $GITHUB_SHA"
+            echo "Branch: $GITHUB_REF_NAME"
+          } > "$TEMP_LOGS/build-info.txt"
 
           if [ -d build/reports ]; then
-            cp -r build/reports logs/
+            cp -r build/reports "$TEMP_LOGS/"
           fi
 
-          zip -r build-logs.zip logs
+          if [ -f "$GITHUB_WORKSPACE/.github/workflows/build-apk.yml" ]; then
+            cp "$GITHUB_WORKSPACE/.github/workflows/build-apk.yml" \
+              "$TEMP_LOGS/build-apk.yml"
+          fi
 
-      - name: Upload APK and ZIP
+          cd "$TEMP_LOGS"
+
+          zip -9 -r "$GITHUB_WORKSPACE/build-logs.zip" .
+
+          echo "Build logs archive contents:"
+          unzip -l "$GITHUB_WORKSPACE/build-logs.zip"
+
+          test -s "$GITHUB_WORKSPACE/build-logs.zip"
+
+      - name: Upload APK
         if: env.BUILD_RESULT == '0'
         uses: actions/upload-artifact@v4
         with:
@@ -94,16 +135,17 @@ jobs:
         with:
           name: build-logs
           path: build-logs.zip
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30
 
-      - name: Check Build Result
+      - name: Final Build Status
         if: always()
         shell: bash
         run: |
           if [ "${BUILD_RESULT:-1}" != "0" ]; then
-            echo "APK BUILD FAILED. Download build-logs.zip."
+            echo "APK BUILD FAILED."
+            echo "Download build-logs.zip for diagnostics."
             exit 1
           fi
 
-          echo "APK BUILD COMPLETED SUCCESSFULLY!"
+          echo "APK BUILD SUCCESSFUL!"
