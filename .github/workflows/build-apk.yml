@@ -1,0 +1,72 @@
+name: Build APK
+
+on:
+push:
+workflow_dispatch:
+
+jobs:
+build:
+runs-on: ubuntu-latest
+
+steps:
+  - name: Checkout
+    uses: actions/checkout@v4
+
+  - name: Setup Java
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: '17'
+
+  - name: Setup Gradle
+    uses: gradle/actions/setup-gradle@v4
+    with:
+      gradle-version: '8.7'
+
+  - name: Build APK
+    id: build
+    shell: bash
+    run: |
+      set +e
+      gradle assembleDebug --stacktrace --info 2>&1 | tee build.log
+      RESULT=${PIPESTATUS[0]}
+      echo "BUILD_RESULT=$RESULT" >> "$GITHUB_ENV"
+      exit 0
+
+  - name: Package APK
+    if: env.BUILD_RESULT == '0'
+    run: |
+      mkdir -p output
+      cp build/outputs/apk/debug/app-debug.apk \
+        output/Phone-Control-and-View.apk
+      cd output
+      zip -9 Phone-Control-and-View-apk.zip \
+        Phone-Control-and-View.apk
+
+  - name: Package Build Logs
+    if: always()
+    run: |
+      mkdir -p logs
+      cp build.log logs/ 2>/dev/null || true
+      if [ -d build/reports ]; then
+        cp -r build/reports logs/
+      fi
+      zip -r build-logs.zip logs
+
+  - name: Upload APK ZIP
+    if: env.BUILD_RESULT == '0'
+    uses: actions/upload-artifact@v4
+    with:
+      name: Phone-Control-and-View-apk
+      path: output/Phone-Control-and-View-apk.zip
+
+  - name: Upload Build Logs
+    if: always()
+    uses: actions/upload-artifact@v4
+    with:
+      name: build-logs
+      path: build-logs.zip
+
+  - name: Report Build Failure
+    if: env.BUILD_RESULT != '0'
+    run: exit 1
