@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build:
@@ -17,7 +18,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -32,120 +33,80 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build APK
-        id: build
-        shell: bash
         run: |
-          set +e
+          gradle assembleDebug --stacktrace --info
 
-          echo "Starting Android build..."
-          gradle assembleDebug --stacktrace --info \
-            2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
-
-          RESULT=${PIPESTATUS[0]}
-
-          echo "BUILD_RESULT=$RESULT" >> "$GITHUB_ENV"
-
-          echo "Build exit code: $RESULT"
-
-          exit 0
-
-      - name: Package APK
-        if: env.BUILD_RESULT == '0'
-        shell: bash
+      - name: Rename APK
         run: |
           set -e
-
           mkdir -p output
 
           APK="build/outputs/apk/debug/app-debug.apk"
 
-          if [ ! -f "$APK" ]; then
-            echo "APK file not found!"
-            exit 1
-          fi
+          test -f "$APK"
 
           cp "$APK" output/Phone-Control-and-View.apk
 
-          cd output
-          zip -9 Phone-Control-and-View.zip \
-            Phone-Control-and-View.apk
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Phone-Control-and-View
+          path: output/Phone-Control-and-View.apk
+          if-no-files-found: error
+          retention-days: 30
 
-      - name: Package Build Logs
-        if: always()
+  collect-logs:
+    name: Collect Complete Build Logs
+    if: always()
+    needs: build
+    runs-on: ubuntu-latest
+
+    permissions:
+      actions: read
+      contents: read
+
+    steps:
+      - name: Download Build Job Logs
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          set -e
+          mkdir -p logs
 
-          TEMP_LOGS="$RUNNER_TEMP/build-log-package"
+          echo "Retrieving completed build job logs..."
 
-          mkdir -p "$TEMP_LOGS"
+          JOB_ID=$(gh api \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
+            --jq '.jobs[] | select(.name == "Build Android APK") | .id' \
+            | tail -n 1)
 
-          if [ -f "$RUNNER_TEMP/gradle-build.log" ]; then
-            cp "$RUNNER_TEMP/gradle-build.log" \
-              "$TEMP_LOGS/gradle-build.log"
+          if [ -n "$JOB_ID" ]; then
+            gh run view "$GITHUB_RUN_ID" \
+              --job "$JOB_ID" \
+              --log > logs/github-actions-job.log 2>&1 || true
           else
-            echo "Gradle build log was not generated." \
-              > "$TEMP_LOGS/BUILD-LOG-MISSING.txt"
-
-            echo "Check earlier workflow steps for setup failures." \
-              >> "$TEMP_LOGS/BUILD-LOG-MISSING.txt"
+            echo "Build job ID could not be found." \
+              > logs/github-actions-job.log
           fi
 
           {
             echo "Project: Phone-Control-and-View"
-            echo "Build result: ${BUILD_RESULT:-NOT_STARTED}"
-            echo "Workflow: $GITHUB_WORKFLOW"
             echo "Run ID: $GITHUB_RUN_ID"
             echo "Commit: $GITHUB_SHA"
             echo "Branch: $GITHUB_REF_NAME"
-          } > "$TEMP_LOGS/build-info.txt"
+            echo "Build job result: ${{ needs.build.result }}"
+          } > logs/build-info.txt
 
-          if [ -d build/reports ]; then
-            cp -r build/reports "$TEMP_LOGS/"
+          if [ ! -s logs/github-actions-job.log ]; then
+            echo "No job log output was retrieved." \
+              > logs/LOG-RETRIEVAL-WARNING.txt
           fi
 
-          if [ -f "$GITHUB_WORKSPACE/.github/workflows/build-apk.yml" ]; then
-            cp "$GITHUB_WORKSPACE/.github/workflows/build-apk.yml" \
-              "$TEMP_LOGS/build-apk.yml"
-          fi
-
-          cd "$TEMP_LOGS"
-
-          zip -9 -r "$GITHUB_WORKSPACE/build-logs.zip" .
-
-          echo "Build logs archive contents:"
-          unzip -l "$GITHUB_WORKSPACE/build-logs.zip"
-
-          test -s "$GITHUB_WORKSPACE/build-logs.zip"
-
-      - name: Upload APK
-        if: env.BUILD_RESULT == '0'
-        uses: actions/upload-artifact@v4
-        with:
-          name: Phone-Control-and-View
-          path: |
-            output/Phone-Control-and-View.apk
-            output/Phone-Control-and-View.zip
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload Build Logs
+      - name: Upload Build Logs ZIP
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: build-logs
-          path: build-logs.zip
+          path: logs/
           if-no-files-found: error
           retention-days: 30
-
-      - name: Final Build Status
-        if: always()
-        shell: bash
-        run: |
-          if [ "${BUILD_RESULT:-1}" != "0" ]; then
-            echo "APK BUILD FAILED."
-            echo "Download build-logs.zip for diagnostics."
-            exit 1
-          fi
-
-          echo "APK BUILD SUCCESSFUL!"
