@@ -183,7 +183,7 @@ public class HostService extends Service {
         ControlService c = ControlService.self;
         if (c != null) c.release();
         if (capturer != null) {
-            try { capturer.stopCapture(); } catch (InterruptedException ignored) {}
+            capturer.stopCapture();
             capturer.dispose(); capturer = null;
             rtc.pc.dispose(); source.dispose(); helper.dispose();
         }
