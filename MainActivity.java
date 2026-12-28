@@ -2,10 +2,12 @@ package app.pcv;
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
 import android.media.projection.MediaProjectionManager;
 import android.os.*;
 import android.provider.Settings;
 import android.text.InputType;
+import android.graphics.Typeface;
 import android.util.Rational;
 import android.view.*;
 import android.widget.*;
@@ -44,51 +46,154 @@ public class MainActivity extends Activity {
         screen = name;
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setGravity(Gravity.CENTER);
-        l.setPadding(48, 48, 48, 48);
-        l.setBackgroundColor(0xFF101322);
+        l.setGravity(Gravity.CENTER_HORIZONTAL);
+        l.setPadding(dp(24), dp(28), dp(24), dp(24));
+        GradientDrawable background = new GradientDrawable(
+            GradientDrawable.Orientation.TL_BR, new int[]{0xFF080D1B, 0xFF101C3D, 0xFF09152B});
+        l.setBackground(background);
         l.setAlpha(0);
         l.animate().alpha(1).setDuration(300);
         setContentView(l);
         return l;
     }
+    int dp(float value) { return (int) (value * getResources().getDisplayMetrics().density + 0.5f); }
+
+    GradientDrawable shape(int color, int border, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radius));
+        if (border != 0) d.setStroke(dp(1), border);
+        return d;
+    }
+
+    TextView title(LinearLayout l, String value, int size) {
+        TextView t = text(l, value, size);
+        t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        t.setLetterSpacing(-0.02f);
+        return t;
+    }
+
+    TextView caption(LinearLayout l, String value) {
+        TextView t = text(l, value, 14);
+        t.setTextColor(0xFFB8C5E2);
+        t.setLineSpacing(dp(3), 1f);
+        return t;
+    }
+
+    void brandHeader(LinearLayout l, String heading, String subtitle) {
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.brand_mark);
+        mark.setContentDescription("Phone Control and View logo");
+        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams imageParams = new LinearLayout.LayoutParams(dp(96), dp(96));
+        imageParams.bottomMargin = dp(12);
+        l.addView(mark, imageParams);
+        title(l, heading, 30);
+        TextView sub = caption(l, subtitle);
+        sub.setPadding(dp(12), dp(4), dp(12), dp(16));
+    }
+
+    LinearLayout panel(LinearLayout parent) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(20), dp(16), dp(20), dp(16));
+        card.setBackground(shape(0xCC121E3A, 0x443F72D8, 22));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(12);
+        params.bottomMargin = dp(12);
+        parent.addView(card, params);
+        return card;
+    }
+
     TextView text(LinearLayout l, String s, int size) {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(size);
         t.setTextColor(Color.WHITE);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(0, 16, 0, 16);
+        t.setIncludeFontPadding(false);
+        t.setPadding(0, dp(10), 0, dp(10));
         l.addView(t);
         return t;
     }
-    Button button(LinearLayout l, String s, Runnable r) {
+
+    Button action(LinearLayout l, String s, Runnable r, boolean primary, boolean danger) {
         Button x = new Button(this);
         x.setText(s);
+        x.setAllCaps(false);
+        x.setTextSize(15);
+        x.setTextColor(danger ? 0xFFFFCFD4 : Color.WHITE);
+        x.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        x.setGravity(Gravity.CENTER);
+        x.setMinHeight(dp(56));
+        x.setMinimumHeight(dp(56));
+        x.setPadding(dp(18), 0, dp(18), 0);
+        if (primary) {
+            GradientDrawable fill = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF176BFF, 0xFF08AEEA});
+            fill.setCornerRadius(dp(18));
+            x.setBackground(fill);
+            x.setElevation(dp(4));
+        } else {
+            x.setBackground(shape(danger ? 0x332D1523 : 0x331A2B50,
+                danger ? 0xAAFF6577 : 0x665994E8, 18));
+        }
         x.setOnClickListener(v -> r.run());
-        l.addView(x);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(56));
+        params.topMargin = dp(6);
+        params.bottomMargin = dp(6);
+        l.addView(x, params);
         return x;
+    }
+
+    Button button(LinearLayout l, String s, Runnable r) {
+        return action(l, s, r, true, false);
+    }
+
+    Button outlineButton(LinearLayout l, String s, Runnable r) {
+        return action(l, s, r, false, false);
+    }
+
+    Button dangerButton(LinearLayout l, String s, Runnable r) {
+        return action(l, s, r, false, true);
     }
 
     void home() {
         LinearLayout l = page("home");
-        text(l, "Phone Control and View", 26);
-        text(l, "Both phones must be on the same Wi-Fi.\nOnly share with someone you know and trust.", 14);
-        button(l, "Share my screen", this::pick);
-        button(l, "Connect to another phone", this::join);
+        brandHeader(l, "Phone Control", "VIEW  ·  CONNECT  ·  CONTROL");
+        LinearLayout steps = panel(l);
+        TextView overline = text(steps, "YOUR DEVICES, TOGETHER", 12);
+        overline.setTextColor(0xFF70D9FF);
+        overline.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        text(steps, "A private connection over your local Wi-Fi.", 16);
+        caption(steps, "Both phones need to be on the same network.");
+        button(l, "Share this phone", this::pick);
+        outlineButton(l, "Connect to a phone", this::join);
+        TextView privacy = caption(l, "You approve every connection. Never share a code with someone you don't trust.");
+        privacy.setTextSize(12);
+        privacy.setPadding(dp(12), dp(12), dp(12), 0);
     }
     void pick() {
         LinearLayout l = page("pick");
-        text(l, "Pick Mode", 24);
-        button(l, "Generate Code: View Mode", () -> capture(false));
-        button(l, "Generate Code: Control Mode", () -> {
+        title(l, "Choose a share mode", 26);
+        caption(l, "Choose what the other phone can do.");
+        LinearLayout modes = panel(l);
+        TextView viewTitle = title(modes, "View only", 19);
+        viewTitle.setTextColor(0xFF72D8FF);
+        caption(modes, "Share your screen without allowing remote input.");
+        button(modes, "Start view-only session", () -> capture(false));
+        TextView controlTitle = title(modes, "Remote control", 19);
+        controlTitle.setPadding(0, dp(12), 0, dp(4));
+        caption(modes, "Let the other phone see and control this screen.");
+        outlineButton(modes, "Start control session", () -> {
             if (ControlService.self != null) capture(true);
             else {
                 Toast.makeText(this, "Turn on the Phone Control and View accessibility service, then try again", Toast.LENGTH_LONG).show();
                 startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
             }
         });
-        button(l, "Back", this::home);
+        outlineButton(l, "Back", this::home);
     }
     void capture(boolean c) {
         wantControl = c;
@@ -101,11 +206,21 @@ public class MainActivity extends Activity {
     }
     void waiting() {
         LinearLayout l = page("wait");
-        text(l, HostService.control ? "Control Mode" : "View Mode", 20);
-        text(l, HostService.code, 48);
-        l.addView(new ProgressBar(this));
-        info = text(l, HostService.status, 16);
-        button(l, "Cancel / Disconnect", () -> { stopService(new Intent(this, HostService.class)); home(); });
+        brandHeader(l, HostService.control ? "Control session" : "View-only session", "READY TO CONNECT");
+        LinearLayout card = panel(l);
+        TextView label = text(card, "SHARE THIS SIX-DIGIT CODE", 12);
+        label.setTextColor(0xFF70D9FF);
+        label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        TextView code = title(card, HostService.code, 44);
+        code.setLetterSpacing(0.14f);
+        ProgressBar progress = new ProgressBar(this);
+        progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xFF4DCBFF));
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(dp(30), dp(30));
+        progressParams.topMargin = dp(8);
+        card.addView(progress, progressParams);
+        info = caption(card, HostService.status);
+        text(card, "Compare the Security ID on both phones before allowing access.", 13);
+        dangerButton(l, "Stop sharing", () -> { stopService(new Intent(this, HostService.class)); home(); });
     }
     void poll() {
         if (!screen.equals("wait")) return;
@@ -125,26 +240,40 @@ public class MainActivity extends Activity {
 
     void join() {
         LinearLayout l = page("join");
+        brandHeader(l, "Connect to a phone", "ENTER THE CODE FROM THE HOST PHONE");
+        LinearLayout card = panel(l);
         EditText e = new EditText(this);
-        e.setHint("6-digit code");
+        e.setHint("· · ·  · · ·");
         e.setInputType(InputType.TYPE_CLASS_NUMBER);
         e.setTextColor(Color.WHITE);
-        e.setHintTextColor(Color.GRAY);
+        e.setHintTextColor(0xFF6D7D9D);
         e.setGravity(Gravity.CENTER);
-        l.addView(e);
-        button(l, "Connect", () -> {
+        e.setTextSize(30);
+        e.setLetterSpacing(0.12f);
+        e.setBackground(shape(0xFF0A142A, 0x665994E8, 16));
+        e.setPadding(dp(12), dp(12), dp(12), dp(12));
+        card.addView(e, new LinearLayout.LayoutParams(-1, dp(68)));
+        caption(card, "The host must approve before the screen is shared.");
+        button(l, "Find phone", () -> {
             String c = e.getText().toString();
             if (c.length() == 6) connect(c);
+            else {
+                e.setError("Enter the full 6-digit code");
+                e.requestFocus();
+            }
         });
-        button(l, "Back", this::home);
+        outlineButton(l, "Back", this::home);
     }
 
     void connect(String code) {
         LinearLayout l = page("connecting");
-        l.addView(new ProgressBar(this));
-        TextView t = text(l, "Looking for host...", 18);
+        ProgressBar progress = new ProgressBar(this);
+        progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xFF4DCBFF));
+        l.addView(progress, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        title(l, "Finding your phone", 24);
+        TextView t = caption(l, "Searching your local network…");
         final int my = ++session;
-        button(l, "Cancel", this::leave);
+        outlineButton(l, "Cancel", this::leave);
         new Thread(() -> {
             try {
                 InetAddress host;
@@ -201,12 +330,21 @@ public class MainActivity extends Activity {
 
     void viewer(boolean control) {
         LinearLayout l = page("view");
-        l.setPadding(0, 40, 0, 40);
+        l.setPadding(dp(12), dp(12), dp(12), dp(12));
         startForegroundService(new Intent(this, KeepService.class));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        stats = text(l, "Measuring...", 12);
+        stats = text(l, "Measuring connection…", 12);
+        stats.setTextColor(0xFFB8C5E2);
+        stats.setBackground(shape(0xCC121E3A, 0x443F72D8, 24));
+        stats.setPadding(dp(16), dp(12), dp(16), dp(12));
+        LinearLayout.LayoutParams statsParams = new LinearLayout.LayoutParams(-1, -2);
+        statsParams.bottomMargin = dp(10);
+        stats.setLayoutParams(statsParams);
         holder = new FrameLayout(this);
-        l.addView(holder, new LinearLayout.LayoutParams(-1, 0, 1));
+        holder.setBackground(shape(0xFF050A14, 0x553F72D8, 22));
+        LinearLayout.LayoutParams holderParams = new LinearLayout.LayoutParams(-1, 0, 1);
+        holderParams.bottomMargin = dp(10);
+        l.addView(holder, holderParams);
         rtc = new Rtc(this);
         view = new SurfaceViewRenderer(this);
         view.init(Rtc.egl.getEglBaseContext(), new RendererCommon.RendererEvents() {
@@ -220,6 +358,9 @@ public class MainActivity extends Activity {
         holder.addView(view, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setPadding(dp(8), dp(6), dp(8), dp(6));
+        bar.setBackground(shape(0xCC121E3A, 0x443F72D8, 22));
         l.addView(bar);
         if (control) {
             String[][] nav = {{"△", "B"}, {"◯", "H"}, {"□", "R"}, {"🔔", "N"}, {"⚙", "Q"}};
@@ -232,7 +373,7 @@ public class MainActivity extends Activity {
                 catch (RuntimeException e) { Toast.makeText(this, "PiP not available", Toast.LENGTH_SHORT).show(); }
             });
         }
-        small("✕", this::leave);
+        small("×", this::leave);
     }
     void touch(MotionEvent e) {
         int act = e.getActionMasked(), idx = e.getActionIndex();
@@ -256,7 +397,7 @@ public class MainActivity extends Activity {
         p.gravity = Gravity.TOP | Gravity.START;
         box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackgroundColor(0xEE101322);
+        box.setBackground(shape(0xF20B1428, 0x665994E8, 20));
         TextView top = text(box, "≡ drag  |  tap to return", 13);
         holder.removeView(view);
         int w = getResources().getDisplayMetrics().widthPixels / 2;
@@ -320,9 +461,24 @@ public class MainActivity extends Activity {
         });
     }
     void small(String s, Runnable r) {
-        Button b = button(bar, s, r);
+        Button b = new Button(this);
+        b.setText(s);
+        b.setContentDescription(s.equals("×") ? "Disconnect" : s);
+        b.setAllCaps(false);
+        b.setTextSize(13);
+        b.setTextColor(Color.WHITE);
+        b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
+        b.setMinHeight(dp(44));
+        b.setMinimumHeight(dp(44));
+        b.setPadding(dp(10), 0, dp(10), 0);
+        b.setBackground(shape(0xFF1A2B50, 0x665994E8, 14));
+        b.setOnClickListener(v -> r.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(44), 1);
+        params.leftMargin = dp(4);
+        params.rightMargin = dp(4);
+        bar.addView(b, params);
     }
     void send(String cmd) {
         DataOutputStream o = out;
