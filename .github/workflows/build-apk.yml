@@ -18,6 +18,13 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Verify Repository
+        run: |
+          set -e
+          echo "Checking Git repository..."
+          git rev-parse --show-toplevel
+          echo "Repository checkout is valid."
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -29,23 +36,49 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
+
+      - name: Check Project Files
+        run: |
+          echo "Project directory:"
+          pwd
+          echo "Project files:"
+          ls -la
+
+          if [ ! -f settings.gradle ] && [ ! -f settings.gradle.kts ]; then
+            echo "::error::Missing settings.gradle or settings.gradle.kts"
+            exit 1
+          fi
+
+          if [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
+            echo "::error::Missing root build.gradle or build.gradle.kts"
+            exit 1
+          fi
 
       - name: Build APK
         run: |
-          gradle assembleDebug --stacktrace --info
+          set -o pipefail
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --stacktrace --info
+          else
+            gradle assembleDebug --stacktrace --info
+          fi
 
-      - name: Rename APK
+      - name: Find and Rename APK
         run: |
           set -e
           mkdir -p output
 
-          APK="build/outputs/apk/debug/app-debug.apk"
+          APK=$(find . -path "*/build/outputs/apk/debug/*.apk" \
+            -type f -not -path "./output/*" | head -n 1)
 
-          test -f "$APK"
+          if [ -z "$APK" ]; then
+            echo "::error::No debug APK was generated."
+            exit 1
+          fi
 
           cp "$APK" output/Phone-Control-and-View.apk
+          ls -lh output/
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -66,27 +99,31 @@ jobs:
       contents: read
 
     steps:
-      - name: Download Build Job Logs
+      - name: Retrieve Build Job Logs
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           mkdir -p logs
 
-          echo "Retrieving completed build job logs..."
+          echo "Finding build job..."
 
           JOB_ID=$(gh api \
             "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
             --jq '.jobs[] | select(.name == "Build Android APK") | .id' \
             | tail -n 1)
 
-          if [ -n "$JOB_ID" ]; then
+          if [ -z "$JOB_ID" ]; then
+            echo "Could not find the build job ID." \
+              > logs/github-actions-job.log
+          else
+            echo "Retrieving logs for job $JOB_ID..."
+
             gh run view "$GITHUB_RUN_ID" \
+              --repo "$GITHUB_REPOSITORY" \
               --job "$JOB_ID" \
               --log > logs/github-actions-job.log 2>&1 || true
-          else
-            echo "Build job ID could not be found." \
-              > logs/github-actions-job.log
           fi
 
           {
@@ -98,11 +135,14 @@ jobs:
           } > logs/build-info.txt
 
           if [ ! -s logs/github-actions-job.log ]; then
-            echo "No job log output was retrieved." \
+            echo "No job logs were retrieved." \
               > logs/LOG-RETRIEVAL-WARNING.txt
           fi
 
-      - name: Upload Build Logs ZIP
+          echo "Log files:"
+          ls -lh logs/
+
+      - name: Upload Build Logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
