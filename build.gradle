@@ -1,0 +1,20 @@
+plugins { id 'com.android.application' version '8.5.2' }
+android {
+    namespace 'app.pcv'
+    compileSdk 34
+    defaultConfig { applicationId 'app.pcv'; minSdk 29; targetSdk 34; versionCode 2; versionName '2.0' }
+}
+dependencies { implementation 'io.github.webrtc-sdk:android:125.6422.06.1' }
+
+// Flat repo: Android needs a folder layout, so it is created under build/ during the build.
+tasks.register('flatten', Copy) {
+    into layout.buildDirectory.dir('flat')
+    from(projectDir) { include '*.java'; into 'java' }
+    from(projectDir) { include 'access.xml'; into 'res/xml' }
+}
+android.sourceSets.main {
+    manifest.srcFile 'AndroidManifest.xml'
+    java.srcDirs = ['build/flat/java']
+    res.srcDirs = ['build/flat/res']
+}
+tasks.named('preBuild') { dependsOn 'flatten' }
